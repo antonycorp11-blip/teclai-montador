@@ -616,11 +616,14 @@ const _rf=window.renderFrame; window.renderFrame=(t,dt)=>{
 const REPLAY=location.search.includes('replay');
 studio.setInfo=d=>{
   if(!d||!d.title) return;
+  $('topbar').style.visibility='visible';
   $('title').innerHTML=`${d.title}<small>${d.subtitle||''}</small>`;
   $('tags').innerHTML=(d.key?`<div class="tag glass">Tom <b>${d.key}</b></div>`:'')+`<div class="tag glass" id="section" style="display:none"></div>`;
   KEYPC=+d.keyPc||0; lastChord='–'; lastDegree='';
   if(live) { const pr=$('progress'); if(pr) pr.style.visibility='hidden'; }
 };
+// sem nome de música: nada no topo (a música de demonstração não vai para o vídeo)
+if(REPLAY||(window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.stage)){ $('topbar').style.visibility='hidden'; $('progress').style.visibility='hidden'; }
 function stState(){return {layout,viewMode,board,namesPT};}
 studio.reportState=()=>{ try{webkit.messageHandlers.stage.postMessage({type:'state',state:stState()});}catch(e){} };
 document.getElementById('controls').addEventListener('click',()=>setTimeout(studio.reportState,60));
