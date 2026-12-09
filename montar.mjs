@@ -139,22 +139,29 @@ if (JOIN) {
   console.log('vídeo pronto: ' + OUT); process.exit(0);
 }
 // ---------------- Chrome sem janela, falando o protocolo de depuração direto ----------------
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'teclai-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--allow-file-access-from-files',
-  '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--force-device-scale-factor=1', '--no-first-run',
-  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-  '--font-render-hinting=none', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+// Um Chrome separado por processo: no Chrome sem janela só a aba da frente desenha, abas extras ficam paradas
+const chromes = [];
+async function launch() {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'teclai-chrome-'));
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--allow-file-access-from-files',
+    '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--force-device-scale-factor=1', '--no-first-run',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    '--font-render-hinting=none', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const entry = { chrome, profile, ws: null }; chromes.push(entry);
+  const wsURL = await new Promise((ok, bad) => { let e = ''; chrome.stderr.on('data', d => { e += d; const m = e.match(/DevTools listening on (ws:\/\/\S+)/); if (m) ok(m[1]); });
+    chrome.on('close', () => bad(new Error('o Chrome fechou: ' + e.slice(-400)))); });
+  const ws = entry.ws = new WebSocket(wsURL);
+  await new Promise(ok => ws.addEventListener('open', ok, { once: true }));
+  let msgId = 0; const pending = new Map();
+  ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.bad(new Error(JSON.stringify(m.error))) : p.ok(m.result); } });
+  return (method, params = {}, sessionId) => new Promise((ok, bad) => { const id = ++msgId; pending.set(id, { ok, bad }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+}
 log('abrindo o Chrome');
-const wsURL = await new Promise((ok, bad) => { let e = ''; chrome.stderr.on('data', d => { e += d; const m = e.match(/DevTools listening on (ws:\/\/\S+)/); if (m) ok(m[1]); });
-  chrome.on('close', () => bad(new Error('o Chrome fechou: ' + e.slice(-400)))); });
-const ws = new WebSocket(wsURL);
-await new Promise(ok => ws.addEventListener('open', ok, { once: true }));
-let msgId = 0; const pending = new Map();
-ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.bad(new Error(JSON.stringify(m.error))) : p.ok(m.result); } });
-const cdp = (method, params = {}, sessionId) => new Promise((ok, bad) => { const id = ++msgId; pending.set(id, { ok, bad }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 
 async function openTab() {
-  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+  const cdp = await launch();
+  let targetId;
+  for (let i = 0; i < 50 && !targetId; i++) { const { targetInfos } = await cdp('Target.getTargets'); targetId = targetInfos.find(t => t.type === 'page')?.targetId; if (!targetId) await new Promise(r => setTimeout(r, 100)); }
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
   const S = (m, p) => cdp(m, p, sessionId);
   await S('Page.enable'); await S('Runtime.enable');
@@ -213,7 +220,6 @@ try {
   files.forEach(f => fs.rmSync(f, { force: true }));
 } finally {
   clearInterval(tick);
-  try { ws.close(); } catch {}
-  chrome.kill();
-  setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(process.exitCode || 0); }, 500);
+  for (const c of chromes) { try { c.ws && c.ws.close(); } catch {} c.chrome.kill(); }
+  setTimeout(() => { for (const c of chromes) { try { fs.rmSync(c.profile, { recursive: true, force: true }); } catch {} } process.exit(process.exitCode || 0); }, 500);
 }
