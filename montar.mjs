@@ -42,6 +42,7 @@ const FFMPEG = opt('ffmpeg') || process.env.FFMPEG || findExe([path.join(os.home
 if (!CHROME) { console.error('Não achei o Google Chrome. Use --chrome "caminho do chrome"'); process.exit(1); }
 if (!FFMPEG) { console.error('Não achei o ffmpeg. Use --ffmpeg "caminho do ffmpeg"'); process.exit(1); }
 
+const T00 = Date.now(); const log = m => console.log(`[${((Date.now() - T00) / 1000).toFixed(1)} s] ${m}`);
 const run = (args, quiet = true) => new Promise((ok, bad) => {
   const p = spawn(FFMPEG, ['-hide_banner', '-loglevel', quiet ? 'error' : 'info', '-y', ...args], { stdio: ['ignore', 'inherit', 'pipe'] });
   let err = ''; p.stderr.on('data', d => err += d);
@@ -139,6 +140,7 @@ const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--
   '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--force-device-scale-factor=1', '--no-first-run',
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
   '--font-render-hinting=none', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), `--window-size=${W},${H}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+log('abrindo o Chrome');
 const wsURL = await new Promise((ok, bad) => { let e = ''; chrome.stderr.on('data', d => { e += d; const m = e.match(/DevTools listening on (ws:\/\/\S+)/); if (m) ok(m[1]); });
   chrome.on('close', () => bad(new Error('o Chrome fechou: ' + e.slice(-400)))); });
 const ws = new WebSocket(wsURL);
@@ -154,10 +156,12 @@ async function openTab() {
   await S('Page.enable'); await S('Runtime.enable');
   await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await S('Page.navigate', { url: pathToFileURL(STAGE).href + '?replay=1' });
-  const ev = async (expression) => { const r = await S('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  const ev = async (expression, ms = 30000) => { const r = await Promise.race([S('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }),
+      new Promise((_, bad) => setTimeout(() => bad(new Error('a página não respondeu em ' + ms / 1000 + ' s: ' + expression.slice(0, 60))), ms))]);
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   for (let i = 0; i < 200; i++) { try { if (await ev('typeof replay==="object"&&document.readyState==="complete"')) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
-  await ev('document.fonts.ready.then(()=>true)');
+  await ev('Promise.race([document.fonts.ready.then(()=>true), new Promise(r=>(window.__vt?__vt.realTimeout:setTimeout)(r,3000))])');
+  log('página aberta');
   return { S, ev };
 }
 
@@ -169,11 +173,12 @@ const tick = setInterval(() => { const el = (Date.now() - t0) / 1000, r = done /
 
 async function worker(list, idx) {
   const { S, ev } = await openTab();
-  await ev(`replay.load(${JSON.stringify(data)})`);
+  await ev(`replay.load(${JSON.stringify(data)})`); log(`processo ${idx}: aula carregada`);
   // começa um pouco antes para as notas que estão subindo já estarem na tela
   const start = list[0], pre = Math.max(0, start - 3);
   await ev(`replay.skip(${pre})`);
   for (let t = pre; t < start - 1e-6; t += 1 / FPS) await ev(`replay.step(${t})`);
+  log(`processo ${idx}: começando a fotografar`);
   const file = path.join(WORK, `pedaco-${String(idx).padStart(2, '0')}.mp4`);
   const enc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
     '-c:v', 'libx264', '-preset', opt('preset', 'veryfast'), '-crf', '16', '-pix_fmt', 'yuv420p', '-r', String(FPS), file], { stdio: ['pipe', 'ignore', 'inherit'] });

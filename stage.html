@@ -686,7 +686,7 @@ if(REPLAY){
       for(const s of faceSegs) if(t>=s.offset&&t<s.offset+(s.dur||1e9)) seg=s;
       if(seg){
         if(v.dataset.src!==seg.url){ v.dataset.src=seg.url; v.src=seg.url; await new Promise(r=>{v.onloadeddata=()=>r(); v.onerror=()=>r(); __vt.realTimeout(r,15000);});
-          try{ await v.play(); v.pause(); }catch(e){} }
+          try{ await Promise.race([v.play(), new Promise(r=>__vt.realTimeout(r,1500))]); v.pause(); }catch(e){} }
         const lt=Math.max(0,t-seg.offset);
         if(Math.abs(v.currentTime-lt)>0.0005||!v._shown){
           // espera o quadro novo aparecer de verdade (não só o "pulei")
