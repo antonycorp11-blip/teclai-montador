@@ -1,0 +1,74 @@
+name: montar
+run-name: montar ${{ inputs.aula }} (${{ inputs.formato }})
+on:
+  workflow_dispatch:
+    inputs:
+      aula: { description: "tag da release com a gravação criptografada", required: true }
+      formato: { description: "16x9 ou shorts", default: "16x9" }
+      partes: { description: "quantas máquinas em paralelo (até 20)", default: "10" }
+      de: { description: "início em segundos", default: "0" }
+      ate: { description: "fim em segundos", default: "1000000" }
+permissions:
+  contents: write
+concurrency:
+  group: montar-${{ inputs.aula }}-${{ inputs.formato }}
+jobs:
+  plano:
+    runs-on: ubuntu-latest
+    outputs:
+      lista: ${{ steps.p.outputs.lista }}
+    steps:
+      - id: p
+        run: echo "lista=$(python3 -c 'import json,sys;print(json.dumps(list(range(max(1,min(20,int(sys.argv[1])))))))' '${{ inputs.partes }}')" >> "$GITHUB_OUTPUT"
+
+  parte:
+    needs: plano
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        i: ${{ fromJson(needs.plano.outputs.lista) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: ferramentas e fontes
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter >/dev/null
+          mkdir -p ~/.fonts && curl -sfL -o ~/.fonts/Nunito.ttf "https://github.com/google/fonts/raw/main/ofl/nunito/Nunito%5Bwght%5D.ttf" && fc-cache -f >/dev/null || true
+      - name: baixar e abrir a gravação
+        env: { GH_TOKEN: "${{ github.token }}", SENHA: "${{ secrets.TECLAI_SENHA }}" }
+        run: |
+          gh release download "${{ inputs.aula }}" -p entrada.bin -D /tmp
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in /tmp/entrada.bin -out /tmp/entrada.zip
+          mkdir -p /tmp/aula && unzip -q /tmp/entrada.zip -d /tmp/aula && rm /tmp/entrada.zip /tmp/entrada.bin
+      - name: montar a parte ${{ matrix.i }}
+        run: node montar.mjs /tmp/aula --palco stage.html --formato "${{ inputs.formato }}" --partes "${{ inputs.partes }}" --parte ${{ matrix.i }} --processos 4 --de "${{ inputs.de }}" --ate "${{ inputs.ate }}" --saida /tmp/parte.mp4
+      - name: trancar a parte
+        env: { SENHA: "${{ secrets.TECLAI_SENHA }}" }
+        run: |
+          mkdir -p /tmp/sai
+          if [ -f /tmp/parte.mp4 ]; then openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in /tmp/parte.mp4 -out /tmp/sai/parte-$(printf %02d ${{ matrix.i }}).bin; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "parte-${{ matrix.i }}", path: /tmp/sai, retention-days: 1, if-no-files-found: ignore }
+
+  juntar:
+    needs: parte
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: baixar e abrir a gravação
+        env: { GH_TOKEN: "${{ github.token }}", SENHA: "${{ secrets.TECLAI_SENHA }}" }
+        run: |
+          gh release download "${{ inputs.aula }}" -p entrada.bin -D /tmp
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in /tmp/entrada.bin -out /tmp/entrada.zip
+          mkdir -p /tmp/aula && unzip -q /tmp/entrada.zip -d /tmp/aula
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/partes, merge-multiple: true }
+      - name: juntar, trancar e devolver
+        env: { GH_TOKEN: "${{ github.token }}", SENHA: "${{ secrets.TECLAI_SENHA }}" }
+        run: |
+          cd /tmp/partes && for f in $(ls parte-*.bin | sort); do openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in $f -out ${f%.bin}.mp4; echo "file '/tmp/partes/${f%.bin}.mp4'" >> lista.txt; done
+          cd "$GITHUB_WORKSPACE"
+          node montar.mjs /tmp/aula --palco stage.html --formato "${{ inputs.formato }}" --de "${{ inputs.de }}" --ate "${{ inputs.ate }}" --juntar /tmp/partes/lista.txt --saida /tmp/final.mp4
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in /tmp/final.mp4 -out "/tmp/saida-${{ inputs.formato }}.bin"
+          gh release upload "${{ inputs.aula }}" "/tmp/saida-${{ inputs.formato }}.bin" --clobber

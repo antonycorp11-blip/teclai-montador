@@ -1,0 +1,22 @@
+MONTADOR DO teclAI
+==================
+Transforma a pasta de uma aula gravada no teclAI em vídeo final fluido (1080p).
+
+Precisa ter na máquina: Node.js (18 ou mais novo), Google Chrome e ffmpeg.
+
+1. Copie esta pasta "montador" e a pasta da gravação (Filmes › teclAI › data e hora) para a máquina de montagem.
+2. Abra o terminal nesta pasta e rode:
+
+   node montar.mjs "CAMINHO DA PASTA DA GRAVAÇÃO"
+
+   Sai "aula-16x9.mp4" dentro da pasta da gravação.
+
+Opções:
+   --formato shorts      vídeo em pé 1080×1920 (teclado no meio, acompanhando as notas)
+   --de 120 --ate 175    só um trecho (em segundos), bom para Shorts
+   --fps 60              60 quadros por segundo (o dobro do tempo de montagem)
+   --processos 8         quantos quadros montar ao mesmo tempo (mais = mais rápido, se a máquina aguentar)
+   --ffmpeg "C:\ffmpeg\bin\ffmpeg.exe"   se o ffmpeg não estiver no PATH
+   --chrome "caminho do chrome"          se o Chrome estiver em outro lugar
+
+Os trechos em que você apertou PAUSA saem do vídeo.
