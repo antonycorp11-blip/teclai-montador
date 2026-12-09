@@ -88,13 +88,17 @@ if (!JOIN) for (const s of perf.face || []) {
   const off = (s.startMs - startWall) / 1000, full = await duration(src);
   const a = Math.max(0, winA - off), b = Math.min(full || 1e9, winB - off);
   if (b <= a) continue;
-  const dst = path.join(WORK, `${s.file.replace(/\.\w+$/, '')}-${a.toFixed(1)}-quadros.mp4`);
-  if (!fs.existsSync(dst)) {
+  // vira imagens soltas (uma por quadro): trocar imagem é instantâneo, procurar dentro de vídeo trava o Chrome
+  const dst = path.join(WORK, `${s.file.replace(/\.\w+$/, '')}-${a.toFixed(1)}`);
+  if (!fs.existsSync(path.join(dst, 'pronto'))) {
+    fs.rmSync(dst, { recursive: true, force: true }); fs.mkdirSync(dst, { recursive: true });
     process.stdout.write(`preparando ${s.file}… `);
-    await run(['-ss', String(a), '-i', src, '-t', String(b - a), '-an', '-vf', `fps=${FPS},scale='min(1280,iw)':-2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-g', '8', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', dst]);
+    await run(['-ss', String(a), '-i', src, '-t', String(b - a), '-an', '-vf', `fps=${FPS},scale='min(1280,iw)':-2`, '-q:v', '3', path.join(dst, 'q%06d.jpg')]);
+    fs.writeFileSync(path.join(dst, 'pronto'), '');
     console.log('ok');
   }
-  face.push({ url: pathToFileURL(dst).href, offset: off + a, dur: await duration(dst) });
+  const n = fs.readdirSync(dst).filter(f => f.endsWith('.jpg')).length;
+  if (n) face.push({ base: pathToFileURL(dst).href + '/', offset: off + a, n, fps: FPS });
 }
 
 // ---------------- áudio: piano + voz, alinhados, sem os trechos pausados ----------------

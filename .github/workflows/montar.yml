@@ -5,7 +5,7 @@ on:
     inputs:
       aula: { description: "tag da release com a gravação criptografada", required: true }
       formato: { description: "16x9 ou shorts", default: "16x9" }
-      partes: { description: "quantas máquinas em paralelo (até 20)", default: "10" }
+      partes: { description: "quantas máquinas em paralelo (até 40)", default: "10" }
       de: { description: "início em segundos", default: "0" }
       ate: { description: "fim em segundos", default: "1000000" }
 permissions:
@@ -19,12 +19,12 @@ jobs:
       lista: ${{ steps.p.outputs.lista }}
     steps:
       - id: p
-        run: echo "lista=$(python3 -c 'import json,sys;print(json.dumps(list(range(max(1,min(20,int(sys.argv[1])))))))' '${{ inputs.partes }}')" >> "$GITHUB_OUTPUT"
+        run: echo "lista=$(python3 -c 'import json,sys;print(json.dumps(list(range(max(1,min(40,int(sys.argv[1])))))))' '${{ inputs.partes }}')" >> "$GITHUB_OUTPUT"
 
   parte:
     needs: plano
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

@@ -640,13 +640,13 @@ const _draw3=draw; draw=function(active,dt){ _draw3(active,dt);
   #blockCard .nn{transition:transform .18s,background .18s,box-shadow .18s}
   #faceBox{position:absolute;z-index:9;overflow:hidden;display:none;background:#000;
     transition:left .35s ease-in-out,top .35s ease-in-out,width .35s ease-in-out,height .35s ease-in-out,border-radius .35s,opacity .35s}
-  #faceBox video{position:absolute;left:50%;top:50%;object-fit:cover}
+  #faceBox img{position:absolute;left:50%;top:50%;object-fit:cover}
 </style>
 <script>
 // ===== Montagem: refaz a aula a partir da gravação =====
 if(REPLAY){
   $('controls').style.display='none'; document.body.style.background='#000'; $('flash').style.display='none';
-  $('stage').insertAdjacentHTML('beforeend','<div id="faceBox"><video id="faceV" muted playsinline preload="auto"></video></div>');
+  $('stage').insertAdjacentHTML('beforeend','<div id="faceBox"><img id="faceV" alt=""></div>');
   let faceSegs=[], cam={rotate:0,mirror:true}, sceneK='recording';
   function camRect(){ const c=$('cam'), s=$('stage').getBoundingClientRect(), r=c.getBoundingClientRect(), k=s.width/$('stage').offsetWidth;
     return {x:(r.left-s.left)/k,y:(r.top-s.top)/k,w:r.width/k,h:r.height/k}; }
@@ -682,18 +682,14 @@ if(REPLAY){
     skip(t){ __vt.advance(t); },
     async step(t){
       __vt.advance(t); __vt.frame();
+      // rosto: uma imagem pronta por quadro (sem procurar posição dentro de vídeo, que trava o Chrome)
       const v=$('faceV'); let seg=null;
-      for(const s of faceSegs) if(t>=s.offset&&t<s.offset+(s.dur||1e9)) seg=s;
+      for(const s of faceSegs) if(t>=s.offset&&t<s.offset+s.n/s.fps) seg=s;
       if(seg){
-        if(v.dataset.src!==seg.url){ v.dataset.src=seg.url; v.src=seg.url; await new Promise(r=>{v.onloadeddata=()=>r(); v.onerror=()=>r(); __vt.realTimeout(r,15000);});
-          try{ await Promise.race([v.play(), new Promise(r=>__vt.realTimeout(r,1500))]); v.pause(); }catch(e){} }
-        const lt=Math.max(0,t-seg.offset);
-        if(Math.abs(v.currentTime-lt)>0.0005||!v._shown){
-          // espera o quadro novo aparecer de verdade (não só o "pulei")
-          await new Promise(r=>{ let ok=false; const fin=()=>{ if(!ok){ok=true;r();} };
-            if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(fin); else v.onseeked=fin;
-            v.currentTime=lt; __vt.realTimeout(()=>{ if(!ok) window.__vto=(window.__vto||0)+1; fin(); },400); });
-          v._shown=true; }
+        const i=Math.min(seg.n,Math.max(1,Math.floor((t-seg.offset)*seg.fps+1e-6)+1));
+        const src=seg.base+'q'+String(i).padStart(6,'0')+'.jpg';
+        if(v.dataset.src!==src){ v.dataset.src=src; v.src=src;
+          await Promise.race([v.decode().catch(()=>{}), new Promise(r=>__vt.realTimeout(r,2000))]); }
         v.style.visibility='visible';
       } else v.style.visibility='hidden';
       return true;
