@@ -241,7 +241,9 @@ const keyX=(m,ww)=>isWhite(m)?(gw(m)-vx)*ww:(gw(m)+1-vx)*ww-ww*0.29;
 const keyC=(m,ww)=>isWhite(m)?(gw(m)-vx+.5)*ww:(gw(m)+1-vx)*ww;
 
 /* ======================= desenho ======================= */
-const cv=$('kb'), ctx=cv.getContext('2d');
+const cv=$('kb'); let ctx=cv.getContext('2d');
+const SMART=!location.search.includes('replay')&&!RENDER;   // ao vivo: só redesenha o que mudou (a montagem desenha tudo)
+let STSCALE=1, viewMoving=false, idleSig='', keySig=''; const keyCv=document.createElement('canvas');
 const COL={R:['#5ef0ff','#3b82f6'],L:['#ffc061','#ff6a3d']};
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
 function burst(m,h){for(let i=0;i<12;i++) parts.push({m,h,ox:(Math.random()-.5)*.7,dx:0,y:0,vy:-(140+Math.random()*260),vx:(Math.random()-.5)*90,life:1});}
@@ -249,12 +251,12 @@ function burst(m,h){for(let i=0;i<12;i++) parts.push({m,h,ox:(Math.random()-.5)*
 let FAM=null;
 function draw(active,dt){
   if(!FAM) FAM=getComputedStyle(document.body).getPropertyValue('--round');
-  const W=cv.clientWidth, H=cv.clientHeight, LK=document.body.classList.contains('lite')?0.5:1;
+  const W=cv.clientWidth, H=cv.clientHeight, LK=SMART?Math.min(1,Math.max(.4,STSCALE*(devicePixelRatio||1))):1;
   if(cv.width!==Math.round(W*LK)||cv.height!==Math.round(H*LK)){cv.width=Math.round(W*LK);cv.height=Math.round(H*LK);}
   ctx.setTransform(LK,0,0,LK,0,0); ctx.clearRect(0,0,W,H);
   const kbH=layout==='C'?330:290, kbTop=layout==='C'?1150:H-kbH, laneH=kbTop-10;
   const [tx,tw]=targetView(); if(vx==null){vx=tx;vw=tw;}
-  const k=1-Math.exp(-dt*(viewMode==='track'?3.2:5)); vx+=(tx-vx)*k; vw+=(tw-vw)*k;
+  const k=1-Math.exp(-dt*(viewMode==='track'?3.2:5)); vx+=(tx-vx)*k; vw+=(tw-vw)*k; viewMoving=Math.abs(tx-vx)>.01||Math.abs(tw-vw)>.01; if(SMART&&!viewMoving){vx=tx;vw=tw;}
   const ww=W/vw, bw=ww*0.58, bh=kbH*0.63;
   const [blo,bhi]=BOARDS[board];
   const vis=m=>{const x=keyX(m,ww);return x>-ww&&x<W+ww;};
@@ -292,8 +294,13 @@ function draw(active,dt){
   ctx.fillStyle=lg;ctx.fillRect(0,kbTop-12,W,2);
   const fg=ctx.createLinearGradient(0,kbTop-9,0,kbTop);fg.addColorStop(0,'#2a0a0f');fg.addColorStop(1,'#6b1420');ctx.fillStyle=fg;ctx.fillRect(0,kbTop-9,W,9);
 
+  // teclado ao vivo: fica pronto numa imagem e só é refeito quando uma tecla muda
+  const fam=FAM, mainCtx=ctx; let paintKeys=true;
+  if(SMART){ const ks=[vx.toFixed(4),vw.toFixed(4),W,H,LK,board,layout,namesPT,[...active].join(';')].join('|');
+    paintKeys=ks!==keySig; keySig=ks;
+    if(paintKeys){ keyCv.width=Math.round(W*LK); keyCv.height=Math.round(kbH*LK); ctx=keyCv.getContext('2d'); ctx.setTransform(LK,0,0,LK,0,-kbTop*LK); } }
   // brancas
-  const fam=FAM;
+  if(paintKeys){
   for(let m=blo;m<=bhi;m++){ if(!isWhite(m)||!vis(m)) continue; const x=keyX(m,ww), a=active.get(m);
     const g=ctx.createLinearGradient(0,kbTop,0,kbTop+kbH);
     if(a){g.addColorStop(0,COL[a][0]);g.addColorStop(1,COL[a][1]);}
@@ -313,6 +320,8 @@ function draw(active,dt){
     ctx.fillStyle=a?'rgba(255,255,255,.35)':'rgba(255,255,255,.13)'; rr(x+bw*.18,kbTop+4,bw*.64,bh*.62,4); ctx.fill();
     if(a){ctx.fillStyle='rgba(4,16,26,.92)';ctx.font=`800 ${Math.min(bw*.42,24)}px ${fam}`;ctx.textAlign='center';ctx.fillText(nm(m),x+bw/2,kbTop+bh-16);}
   }
+  }
+  if(SMART){ ctx=mainCtx; ctx.drawImage(keyCv,0,kbTop,W,kbH); }
   // brilho nas teclas ativas
   active.forEach((h,m)=>{ if(m<blo||m>bhi) return; const cx=keyC(m,ww), c=COL[h][0];
     const rg=ctx.createRadialGradient(cx,kbTop-8,0,cx,kbTop-8,ww*2);rg.addColorStop(0,c+'b0');rg.addColorStop(1,c+'00');
@@ -337,7 +346,7 @@ function updatePanel(active){
     $('bigNote').innerHTML=cur!=null?`${nm(cur)}<sub>${oct(cur)}</sub>`:'–';
     if(!capOn) $('nextNotes').innerHTML=`<span class="cap">${live?'Tocadas':'Sequência'}</span>`+list.map((m,i)=>`<span class="nn ${i<curI?'past':i===curI?'cur':''}">${nm(m)}</span>`).join('');}
   const c=chordOf([...active].filter(([m,h])=>h==='L').map(([m])=>m)); if(c){lastChord=c.name;lastDegree=c.deg;}
-  $('chord').textContent=lastChord; $('degree').textContent=lastDegree;
+  if($('chord').textContent!==lastChord) $('chord').textContent=lastChord; if($('degree').textContent!==lastDegree) $('degree').textContent=lastDegree;
   const pd=pedal||(!live&&now<SONG_LEN); $('pedal').classList.toggle('on',pd);
   if(!live){$('progress').firstElementChild.style.width=Math.min(100,now/SONG_LEN*100)+'%';
     let s=sections[0][1]; sections.forEach(([st,n])=>{if(now>=st) s=n;}); $('section').textContent=s;}
@@ -353,11 +362,20 @@ function ping(m,vel=.8){ if(!sound||!ac) return;
 
 /* ======================= loop ======================= */
 function frame(ts){ if(RENDER) return;
+  if(SMART&&ts-last<30){ requestAnimationFrame(frame); return; }   // 30 quadros por segundo bastam ao vivo
   const dt=Math.min(.05,(ts-last)/1000); last=ts;
   if(playing&&!live){ now+=dt; if(now>LOOP){now=0;prevT=-1;lastChord='–';lastDegree='';}
     song.forEach(n=>{if(n.s>prevT&&n.s<=now){ping(n.m,n.h==='R'?.9:.5); if(n.h==='R'||Math.random()<.5) burst(n.m,n.h);}}); prevT=now; }
   let active=new Map();
   if(!live) song.forEach(n=>{if(now>=n.s&&now<n.s+n.d) active.set(n.m,n.h);}); else active=new Map(liveActive);
+  if(SMART){
+    const tn=performance.now()/1000, n=liveNotes.length;
+    const pin=typeof pinBlock!=='undefined'&&pinBlock;
+    const sig=[layout,viewMode,board,namesPT,innerWidth,innerHeight,STSCALE,capOn,pedal,KEYPC,[...active].join(';'),n,pin?pin.name+Math.floor(ts/120):''].join('|');
+    const busy=viewMoving||playing||parts.length||(typeof flyers!=='undefined'&&flyers.length)||liveNotes.some(x=>x.e==null||tn-x.e<5);
+    if(!busy&&sig===idleSig){ requestAnimationFrame(frame); return; }
+    idleSig=busy?'':sig;
+  }
   draw(active,dt); updatePanel(active);
   requestAnimationFrame(frame);
 }
@@ -398,7 +416,7 @@ $('bSafe').onclick=()=>{document.body.classList.toggle('showSafe');$('bSafe').cl
 $('cam').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:true});const v=$('vid');v.srcObject=s;v.style.display='block';$('cam').querySelector('svg').style.display='none';}catch(e){}};
 
 function fit(){const st=$('stage'),w=st.offsetWidth,h=st.offsetHeight,ch=$('controls').offsetHeight,ww=innerWidth,wh=innerHeight-ch;
-  $('wrap').style.top=ch+'px'; const s=Math.min(ww/w,wh/h); st.style.transform=`scale(${s})`; st.style.left=(ww-w*s)/2+'px'; st.style.top=(wh-h*s)/2+'px';}
+  $('wrap').style.top=ch+'px'; const s=STSCALE=Math.min(ww/w,wh/h); st.style.transform=`scale(${s})`; st.style.left=(ww-w*s)/2+'px'; st.style.top=(wh-h*s)/2+'px';}
 addEventListener('resize',fit); fit(); requestAnimationFrame(frame);
 </script>
 <style>
@@ -414,7 +432,7 @@ addEventListener('resize',fit); fit(); requestAnimationFrame(frame);
 document.getElementById('controls').insertAdjacentHTML('beforeend','<span id="rec">GRAVANDO</span>');
 window.studio={
   on:(m,v)=>noteOn(m,v), off:m=>noteOff(m), pedal:v=>{pedal=v;},
-  status:(t,rec)=>{$('status').textContent=t; $('rec').classList.toggle('on',!!rec); if(!location.search.includes('replay')) document.body.classList.toggle('lite',!!rec);},
+  status:(t,rec)=>{$('status').textContent=t; $('rec').classList.toggle('on',!!rec);},
   flash:t=>{const f=$('flash');f.textContent=t;f.style.opacity=1;clearTimeout(f._t);f._t=setTimeout(()=>f.style.opacity=0,1400);}
 };
 // No app o som vem do piano nativo: o som de teste do navegador fica desligado
@@ -710,11 +728,13 @@ if(REPLAY){
 </script>
 <style>
   /* Modo leve enquanto grava: a tela do Mac fica fluida; o vídeo final (montado depois) sai completo */
-  body.lite .glass,body.lite #blockCard{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(22,27,38,.9)!important}
-  body.lite #vig{display:none}
+  html.lite .glass,html.lite #blockCard{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(22,27,38,.9)!important}
+  html.lite #vig{display:none}
 </style>
+<style>html.lite #rec::before{animation:none!important}</style>
 <script>
-{ const _b=burst; burst=function(m,h){ if(document.body.classList.contains('lite')) return; return _b(m,h); }; }
+if(SMART&&window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.stage){ document.documentElement.classList.add('lite'); live=true; playing=false; setPlayBtn(); }   // no app não fica tocando a demonstração
+{ const _b=burst; burst=function(m,h){ if(document.documentElement.classList.contains('lite')) return; return _b(m,h); }; }
 </script>
 </body>
 </html>

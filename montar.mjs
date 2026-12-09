@@ -122,7 +122,7 @@ if (PART == null) {
   ins.push('-f', 'lavfi', '-t', String(DUR + 1), '-i', 'anullsrc=r=48000:cl=stereo'); fl.push(`[${n}:a]anull[z]`); n++;
   const labels = fl.map(f => f.match(/\[(\w)\]$/)[0]).join('');
   fl.push(`${labels}amix=inputs=${fl.length}:normalize=0:duration=longest[m]`);
-  const ln = 'loudnorm=I=-14:TP=-1.5:LRA=11';
+  const ln = 'anull';
   if (segs.length === 1) fl.push(`[m]atrim=${segs[0][0]}:${segs[0][1]},asetpts=PTS-STARTPTS,${ln}[a]`);
   else {
     fl.push(`[m]asplit=${segs.length}${segs.map((_, i) => `[m${i}]`).join('')}`);
@@ -130,7 +130,13 @@ if (PART == null) {
     fl.push(`${segs.map((_, i) => `[s${i}]`).join('')}concat=n=${segs.length}:v=0:a=1,${ln}[a]`);
   }
   process.stdout.write('áudio (piano + voz)… ');
-  await run([...ins, '-filter_complex', fl.join(';'), '-map', '[a]', '-ar', '48000', audioOut]);
+  await run([...ins, '-filter_complex', fl.join(';'), '-map', '[a]', '-ar', '48000', audioOut + '.mix.wav']);
+  // volume: um ganho único para a aula toda (o ajuste automático trecho a trecho esmagava o piano e levantava o ruído)
+  const info = await run(['-i', audioOut + '.mix.wav', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], false);
+  const I = +(info.match(/"input_i"\s*:\s*"([-\d.]+)"/)?.[1] ?? NaN), TP = +(info.match(/"input_tp"\s*:\s*"([-\d.]+)"/)?.[1] ?? NaN);
+  const gain = Number.isFinite(I) && Number.isFinite(TP) ? Math.max(-20, Math.min(-15 - I, 3 - TP, 30)) : 0;
+  await run(['-i', audioOut + '.mix.wav', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:attack=3:release=80:level=false`, '-ar', '48000', audioOut]);
+  fs.rmSync(audioOut + '.mix.wav', { force: true });
   console.log('ok');
 }
 
