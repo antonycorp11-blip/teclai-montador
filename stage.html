@@ -249,8 +249,9 @@ function burst(m,h){for(let i=0;i<12;i++) parts.push({m,h,ox:(Math.random()-.5)*
 let FAM=null;
 function draw(active,dt){
   if(!FAM) FAM=getComputedStyle(document.body).getPropertyValue('--round');
-  const W=cv.clientWidth, H=cv.clientHeight; if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
-  ctx.clearRect(0,0,W,H);
+  const W=cv.clientWidth, H=cv.clientHeight, LK=document.body.classList.contains('lite')?0.5:1;
+  if(cv.width!==Math.round(W*LK)||cv.height!==Math.round(H*LK)){cv.width=Math.round(W*LK);cv.height=Math.round(H*LK);}
+  ctx.setTransform(LK,0,0,LK,0,0); ctx.clearRect(0,0,W,H);
   const kbH=layout==='C'?330:290, kbTop=layout==='C'?1150:H-kbH, laneH=kbTop-10;
   const [tx,tw]=targetView(); if(vx==null){vx=tx;vw=tw;}
   const k=1-Math.exp(-dt*(viewMode==='track'?3.2:5)); vx+=(tx-vx)*k; vw+=(tw-vw)*k;
@@ -413,7 +414,7 @@ addEventListener('resize',fit); fit(); requestAnimationFrame(frame);
 document.getElementById('controls').insertAdjacentHTML('beforeend','<span id="rec">GRAVANDO</span>');
 window.studio={
   on:(m,v)=>noteOn(m,v), off:m=>noteOff(m), pedal:v=>{pedal=v;},
-  status:(t,rec)=>{$('status').textContent=t; $('rec').classList.toggle('on',!!rec);},
+  status:(t,rec)=>{$('status').textContent=t; $('rec').classList.toggle('on',!!rec); if(!location.search.includes('replay')) document.body.classList.toggle('lite',!!rec);},
   flash:t=>{const f=$('flash');f.textContent=t;f.style.opacity=1;clearTimeout(f._t);f._t=setTimeout(()=>f.style.opacity=0,1400);}
 };
 // No app o som vem do piano nativo: o som de teste do navegador fica desligado
@@ -691,7 +692,7 @@ if(REPLAY){
           // espera o quadro novo aparecer de verdade (não só o "pulei")
           await new Promise(r=>{ let ok=false; const fin=()=>{ if(!ok){ok=true;r();} };
             if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(fin); else v.onseeked=fin;
-            v.currentTime=lt; __vt.realTimeout(fin,3000); });
+            v.currentTime=lt; __vt.realTimeout(()=>{ if(!ok) window.__vto=(window.__vto||0)+1; fin(); },400); });
           v._shown=true; }
         v.style.visibility='visible';
       } else v.style.visibility='hidden';
@@ -699,6 +700,14 @@ if(REPLAY){
     }
   };
 }
+</script>
+<style>
+  /* Modo leve enquanto grava: a tela do Mac fica fluida; o vídeo final (montado depois) sai completo */
+  body.lite .glass,body.lite #blockCard{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(22,27,38,.9)!important}
+  body.lite #vig{display:none}
+</style>
+<script>
+{ const _b=burst; burst=function(m,h){ if(document.body.classList.contains('lite')) return; return _b(m,h); }; }
 </script>
 </body>
 </html>

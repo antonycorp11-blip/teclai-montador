@@ -178,9 +178,14 @@ async function worker(list, idx) {
   const enc = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
     '-c:v', 'libx264', '-preset', opt('preset', 'veryfast'), '-crf', '16', '-pix_fmt', 'yuv420p', '-r', String(FPS), file], { stdio: ['pipe', 'ignore', 'inherit'] });
   const closed = new Promise(ok => enc.on('close', ok));
+  let tStep = 0, tShot = 0, nn = 0;
   for (const t of list) {
+    const a0 = Date.now();
     await ev(`replay.step(${t})`);
+    const a1 = Date.now();
     const { data: b64 } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 94, optimizeForSpeed: true });
+    tStep += a1 - a0; tShot += Date.now() - a1; nn++;
+    if (argv.includes('--diag') && nn % 30 === 0) console.log(`[processo ${idx}] passo ${(tStep / nn).toFixed(0)} ms · foto ${(tShot / nn).toFixed(0)} ms · esperas do rosto ${await ev('window.__vto||0')}`);
     if (!enc.stdin.write(Buffer.from(b64, 'base64'))) await new Promise(ok => enc.stdin.once('drain', ok));
     done++;
   }

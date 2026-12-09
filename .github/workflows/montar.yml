@@ -41,7 +41,7 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SENHA -in /tmp/entrada.bin -out /tmp/entrada.zip
           mkdir -p /tmp/aula && unzip -q /tmp/entrada.zip -d /tmp/aula && rm /tmp/entrada.zip /tmp/entrada.bin
       - name: montar a parte ${{ matrix.i }}
-        run: node montar.mjs /tmp/aula --palco stage.html --formato "${{ inputs.formato }}" --partes "${{ inputs.partes }}" --parte ${{ matrix.i }} --processos 4 --de "${{ inputs.de }}" --ate "${{ inputs.ate }}" --saida /tmp/parte.mp4
+        run: node montar.mjs /tmp/aula --palco stage.html --formato "${{ inputs.formato }}" --partes "${{ inputs.partes }}" --parte ${{ matrix.i }} --processos 4 --de "${{ inputs.de }}" --ate "${{ inputs.ate }}" --saida /tmp/parte.mp4 --diag
       - name: trancar a parte
         env: { SENHA: "${{ secrets.TECLAI_SENHA }}" }
         run: |
