@@ -430,7 +430,7 @@ function reportCam(){
 }
 addEventListener('resize',()=>setTimeout(reportCam,30));
 document.querySelectorAll('[data-l]').forEach(b=>b.addEventListener('click',()=>setTimeout(reportCam,30)));
-studio.scene=k=>{document.body.dataset.scene=k; $('cam').style.visibility=k==='keys'?'hidden':'visible'; setTimeout(reportCam,30);};
+studio.scene=k=>{document.body.dataset.scene=k; $('cam').style.visibility='visible'; setTimeout(reportCam,30); setTimeout(reportCam,520);};
 setTimeout(reportCam,100);
 </script>
 <style>
@@ -490,8 +490,12 @@ document.querySelectorAll('[data-l]').forEach(b=>b.addEventListener('click',()=>
   body[data-scene=keys] #pedal{display:none}
   body[data-scene=keys] #nextNotes{grid-column:3;padding:10px 18px}
   body[data-scene=keys] .nn{font-size:34px;padding:4px 14px}
-  body.L-A[data-scene=keys] #info{left:60px;right:60px;top:150px;height:112px}
-  body.L-C[data-scene=keys] #info{left:60px;right:60px;top:296px;height:240px;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto}
+  body.L-A[data-scene=keys] #info{left:274px;right:60px;top:150px;height:112px}
+  /* cena 3: o rosto continua, pequeno, do tamanho das outras caixas */
+  body.L-A[data-scene=keys] #cam{left:60px;top:150px;width:200px;height:112px;border-radius:22px}
+  body.L-C[data-scene=keys] #cam{left:60px;top:296px;width:240px;height:240px;border-radius:22px}
+  #cam{transition:left .45s ease,top .45s ease,width .45s ease,height .45s ease,border-radius .45s ease}
+  body.L-C[data-scene=keys] #info{left:314px;right:60px;top:296px;height:240px;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto}
   body.L-C[data-scene=keys] #nextNotes{grid-column:1 / span 2}
 </style>
 <script>
@@ -639,7 +643,13 @@ const _draw3=draw; draw=function(active,dt){ _draw3(active,dt);
   #blockCard .nn.lit{color:#04121a;background:linear-gradient(180deg,#5ef0ff,#3b82f6);box-shadow:0 0 34px rgba(94,240,255,.85);transform:scale(1.12)}
   #blockCard .nn{transition:transform .18s,background .18s,box-shadow .18s}
   #faceBox{position:absolute;z-index:9;overflow:hidden;display:none;background:#000;
-    transition:left .35s ease-in-out,top .35s ease-in-out,width .35s ease-in-out,height .35s ease-in-out,border-radius .35s,opacity .35s}
+    }
+  /* cena 1 (rosto): as notas caindo, o teclado e os blocos continuam por cima do rosto */
+  body[data-scene=face] #kb{z-index:5}
+  body[data-scene=face] #topbar{z-index:6}
+  body[data-scene=face] #blockCard{z-index:7}
+  body[data-scene=face] #info,body[data-scene=face] #cam{opacity:0}
+  #info{transition:opacity .35s}
   #faceBox img{position:absolute;left:50%;top:50%;object-fit:cover}
 </style>
 <script>
@@ -652,11 +662,12 @@ if(REPLAY){
     return {x:(r.left-s.left)/k,y:(r.top-s.top)/k,w:r.width/k,h:r.height/k}; }
   function placeFace(){ const b=$('faceBox'), st=$('stage');
     const r=sceneK==='face'?{x:0,y:0,w:st.offsetWidth,h:st.offsetHeight}:camRect();
-    Object.assign(b.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px',borderRadius:sceneK==='face'?'0px':'32px',opacity:sceneK==='keys'?0:1});
+    const rad=parseFloat(getComputedStyle($('cam')).borderRadius)||32;
+    Object.assign(b.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px',borderRadius:sceneK==='face'?'0px':rad+'px',opacity:1,zIndex:sceneK==='face'?1:9});
     const v=$('faceV'), q=((cam.rotate%360)+360)%360, side=q===90||q===270;
     Object.assign(v.style,{width:(side?r.h:r.w)+'px',height:(side?r.w:r.h)+'px',transform:`translate(-50%,-50%) rotate(${q}deg) scaleX(${cam.mirror?-1:1})`});
   }
-  const _sc=studio.scene; studio.scene=k=>{ _sc(k); sceneK=k; setTimeout(placeFace,40); };
+  const _sc=studio.scene; studio.scene=k=>{ _sc(k); sceneK=k; placeFace(); setTimeout(placeFace,500); };
   window.replay={
     load(d){
       playing=false; live=true; liveNotes.length=0; liveActive.clear(); setPlayBtn&&setPlayBtn();
@@ -681,7 +692,7 @@ if(REPLAY){
     // avança sem desenhar (para começar um pedaço no meio)
     skip(t){ __vt.advance(t); },
     async step(t){
-      __vt.advance(t); __vt.frame();
+      __vt.advance(t); __vt.frame(); placeFace();   // o rosto segue a caixa da câmera a cada quadro
       // rosto: uma imagem pronta por quadro (sem procurar posição dentro de vídeo, que trava o Chrome)
       const v=$('faceV'); let seg=null;
       for(const s of faceSegs) if(t>=s.offset&&t<s.offset+s.n/s.fps) seg=s;

@@ -201,7 +201,7 @@ async function worker(list, idx) {
     const a1 = Date.now();
     const { data: b64 } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 94, optimizeForSpeed: true });
     tStep += a1 - a0; tShot += Date.now() - a1; nn++;
-    if (argv.includes('--diag') && nn % 30 === 0) console.log(`[processo ${idx}] passo ${(tStep / nn).toFixed(0)} ms · foto ${(tShot / nn).toFixed(0)} ms · esperas do rosto ${await ev('window.__vto||0')}`);
+    if (argv.includes('--diag') && nn % 30 === 0) console.log(`[processo ${idx}] passo ${(tStep / nn).toFixed(0)} ms · foto ${(tShot / nn).toFixed(0)} ms · esperas do rosto ${await ev('window.__vto||0')} · cena ${await ev('document.body.dataset.scene+" "+document.body.className')}`);
     if (!enc.stdin.write(Buffer.from(b64, 'base64'))) await new Promise(ok => enc.stdin.once('drain', ok));
     done++;
   }
