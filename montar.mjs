@@ -134,8 +134,8 @@ if (PART == null) {
   // volume: um ganho único para a aula toda (o ajuste automático trecho a trecho esmagava o piano e levantava o ruído)
   const info = await run(['-i', audioOut + '.mix.wav', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], false);
   const I = +(info.match(/"input_i"\s*:\s*"([-\d.]+)"/)?.[1] ?? NaN), TP = +(info.match(/"input_tp"\s*:\s*"([-\d.]+)"/)?.[1] ?? NaN);
-  const gain = Number.isFinite(I) && Number.isFinite(TP) ? Math.max(-20, Math.min(-15 - I, 3 - TP, 30)) : 0;
-  await run(['-i', audioOut + '.mix.wav', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:attack=3:release=80:level=false`, '-ar', '48000', audioOut]);
+  const gain = Number.isFinite(I) && Number.isFinite(TP) ? Math.max(-20, Math.min(-15 - I, 0.5 - TP, 30)) : 0;
+  await run(['-i', audioOut + '.mix.wav', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:attack=3:release=250:level=false`, '-ar', '48000', audioOut]);
   fs.rmSync(audioOut + '.mix.wav', { force: true });
   console.log('ok');
 }
